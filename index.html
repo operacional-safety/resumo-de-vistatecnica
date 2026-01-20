@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Safety Park Vistoria v8.0 - Print Perfect</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        safetyRed: '#B71C1C',
+                        safetyDark: '#111827',
+                        safetyGray: '#E5E7EB',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Roboto', 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+        
+        /* --- ESTILOS CRÍTICOS PARA O PDF --- */
+        #pdf-hidden-container {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            /* Largura EXATA do A4 a 96dpi para evitar quebras imprevistas */
+            width: 794px; 
+        }
+
+        #pdf-template {
+            width: 100%;
+            background: white;
+            /* Padding interno substitui a margem do html2pdf para controle total */
+            padding: 15mm 15mm 15mm 15mm; 
+            box-sizing: border-box;
+            color: #1f2937;
+        }
+        
+        /* Controle de Quebra de Página */
+        .keep-together { page-break-inside: avoid; }
+        .force-break { page-break-before: always; }
+        
+        /* Estilos de Texto do PDF */
+        .pdf-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 3px solid #B71C1C;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+
+        .pdf-unit-badge {
+            background-color: #B71C1C;
+            color: white;
+            padding: 8px 12px;
+            font-size: 14px;
+            font-weight: bold;
+            text-transform: uppercase;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            display: inline-block;
+            width: 100%;
+            text-align: center;
+        }
+
+        .pdf-section {
+            margin-bottom: 15px;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        .pdf-section-title {
+            background-color: #f3f4f6;
+            color: #B71C1C;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 6px 10px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .pdf-text-content {
+            padding: 10px;
+            font-size: 11px;
+            line-height: 1.5;
+            text-align: justify;
+            white-space: pre-wrap;
+        }
+
+        /* Grid de Fotos Otimizado */
+        .pdf-photos-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .pdf-photo-card {
+            width: 48%; /* 2 por linha com folga */
+            border: 1px solid #ddd;
+            padding: 4px;
+            background: white;
+            margin-bottom: 5px;
+        }
+
+        .pdf-photo-img {
+            width: 100%;
+            height: 180px; /* Altura fixa para alinhar grid */
+            object-fit: cover;
+            display: block;
+        }
+
+        .pdf-photo-caption {
+            font-size: 10px;
+            font-weight: bold;
+            color: #444;
+            padding-top: 4px;
+            text-align: center;
+            border-top: 1px solid #eee;
+            margin-top: 4px;
+        }
+
+        /* Footer */
+        .pdf-footer {
+            margin-top: 30px;
+            padding-top: 10px;
+            border-top: 2px solid #111827;
+            font-size: 9px;
+            display: flex;
+            justify-content: space-between;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <header class="bg-safetyDark text-white p-4 sticky top-0 z-50 shadow-md border-b-4 border-safetyRed flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="bg-safetyRed p-2 rounded font-bold text-lg">SP</div>
+            <div>
+                <h1 class="text-sm font-bold uppercase tracking-wider">Safety Park</h1>
+                <p class="text-[10px] text-gray-400">V8.0 Print Perfect</p>
+            </div>
+        </div>
+        
+        <div class="flex gap-2">
+            <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(this)">
+            <button onclick="document.getElementById('importFile').click()" class="bg-gray-700 hover:bg-gray-600 px-3 py-1.5 rounded text-xs transition">Importar</button>
+            <button onclick="exportData()" class="bg-gray-700 hover:bg-gray-600 px-3 py-1.5 rounded text-xs transition">Exportar</button>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 mb-24 max-w-5xl">
+        <div id="notification" class="hidden mb-4 p-3 rounded text-center text-sm font-bold"></div>
+
+        <section class="bg-white rounded-lg shadow-lg overflow-hidden">
+            
+            <div class="bg-red-50 p-6 border-b border-red-100">
+                <label class="block text-xs font-bold text-safetyRed uppercase mb-1">Unidade / Local da Vistoria</label>
+                <input type="text" id="unitNameInput" class="w-full text-xl font-bold text-gray-900 bg-transparent border-b-2 border-safetyRed outline-none placeholder-gray-400 uppercase" placeholder="DIGITE O NOME DA UNIDADE..." oninput="autoSave()">
+            </div>
+
+            <div class="p-6 space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">1. Acesso e Segurança</label>
+                        <textarea id="accessType" rows="4" class="w-full p-3 bg-gray-50 border rounded text-sm focus:border-safetyRed outline-none transition" placeholder="Descreva os acessos..." oninput="autoSave()"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">2. Equipe Operacional</label>
+                        <textarea id="employeeCount" rows="4" class="w-full p-3 bg-gray-50 border rounded text-sm focus:border-safetyRed outline-none transition" placeholder="Quadro de funcionários..." oninput="autoSave()"></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">3. Tabela de Preços e Horários</label>
+                    <textarea id="priceTable" rows="3" class="w-full p-3 bg-gray-50 border rounded text-sm focus:border-safetyRed outline-none transition" placeholder="Detalhes de cobrança..." oninput="autoSave()"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">4. Observações Gerais</label>
+                    <textarea id="observations" rows="5" class="w-full p-3 bg-gray-50 border rounded text-sm focus:border-safetyRed outline-none transition" placeholder="Manutenção, pintura, sugestões..." oninput="autoSave()"></textarea>
+                </div>
+
+                <div class="pt-6 border-t">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-sm font-bold text-gray-700 uppercase">Registro Fotográfico</h3>
+                        <span id="photoCounter" class="bg-safetyRed text-white text-xs px-2 py-1 rounded-full">0 fotos</span>
+                    </div>
+
+                    <input type="file" id="photoInputGeneric" accept="image/*" onchange="processAddedPhoto()" class="hidden">
+                    <div id="photoContainer" class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4"></div>
+
+                    <button type="button" onclick="triggerAddPhoto()" id="btnAddPhoto" class="w-full py-3 border-2 border-dashed border-gray-300 rounded text-gray-500 hover:border-safetyRed hover:text-safetyRed hover:bg-red-50 transition font-bold text-sm uppercase flex items-center justify-center gap-2">
+                        <span>+ Adicionar Foto com Legenda</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div class="fixed bottom-6 right-6 z-40">
+        <button onclick="generatePDF()" id="btnPdf" class="bg-safetyRed text-white font-bold py-4 px-8 rounded-full shadow-xl hover:bg-red-800 transition transform hover:scale-105 flex items-center gap-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            <span>BAIXAR PDF</span>
+            <span id="pdfSpinner" class="hidden animate-spin">⌛</span>
+        </button>
+    </div>
+
+    <div id="pdf-hidden-container">
+        <div id="pdf-template">
+            
+            <div class="pdf-header-row">
+                <div class="flex items-center gap-4">
+                    <div style="background: #B71C1C; color: white; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-weight: bold; border-radius: 4px; font-size: 18px;">SP</div>
+                    <div>
+                        <h1 style="font-size: 20px; font-weight: 900; color: #111827; line-height: 1; text-transform: uppercase;">Safety Park</h1>
+                        <p style="font-size: 10px; color: #6b7280; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px;">Relatório Técnico Operacional</p>
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <p style="font-size: 10px; font-weight: bold; color: #9ca3af; text-transform: uppercase;">Data de Emissão</p>
+                    <p style="font-size: 14px; font-weight: bold; color: #B71C1C;" id="pdfDate">--/--/----</p>
+                </div>
+            </div>
+
+            <div id="pdfUnitName" class="pdf-unit-badge">
+                </div>
+
+            <div style="display: flex; gap: 15px; margin-bottom: 15px;">
+                <div class="pdf-section keep-together" style="flex: 1;">
+                    <div class="pdf-section-title">1. Acesso e Segurança</div>
+                    <div id="pdfAccess" class="pdf-text-content"></div>
+                </div>
+                <div class="pdf-section keep-together" style="flex: 1;">
+                    <div class="pdf-section-title">2. Equipe Operacional</div>
+                    <div id="pdfEmployees" class="pdf-text-content"></div>
+                </div>
+            </div>
+
+            <div class="pdf-section keep-together">
+                <div class="pdf-section-title">3. Tabela de Preços e Horários</div>
+                <div id="pdfPrice" class="pdf-text-content"></div>
+            </div>
+
+            <div class="pdf-section keep-together">
+                <div class="pdf-section-title">4. Observações Gerais</div>
+                <div id="pdfObs" class="pdf-text-content"></div>
+            </div>
+
+            <div class="keep-together">
+                <div style="background: #111827; color: white; padding: 5px 10px; font-size: 11px; font-weight: bold; text-transform: uppercase; margin-top: 10px; border-radius: 2px;">
+                    5. Registro Fotográfico
+                </div>
+                <div id="pdfPhotos" class="pdf-photos-wrapper">
+                    </div>
+            </div>
+
+            <div class="pdf-footer keep-together">
+                <div>
+                    <p style="font-weight: bold; color: #B71C1C;">Departamento Operacional</p>
+                    <p style="color: #6b7280;">Setor de Desenvolvimento e Apoio ao Comercial</p>
+                </div>
+                <div style="text-align: right;">
+                    <p style="color: #9ca3af;">Documento Gerado Digitalmente</p>
+                    <p style="font-weight: bold;" id="pdfFooterTime">--:--</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        let photoGallery = [];
+
+        // --- INICIALIZAÇÃO ---
+        window.onload = function() {
+            const saved = localStorage.getItem('safety_v8_data');
+            if(saved) {
+                try {
+                    const data = JSON.parse(saved);
+                    restoreData(data);
+                    notify("Rascunho recuperado", "green");
+                } catch(e) { console.error(e); }
+            }
+        };
+
+        // --- FOTOS ---
+        function triggerAddPhoto() { document.getElementById('photoInputGeneric').click(); }
+
+        function processAddedPhoto() {
+            const input = document.getElementById('photoInputGeneric');
+            if(input.files.length === 0) return;
+            
+            const btn = document.getElementById('btnAddPhoto');
+            btn.innerHTML = "Processando...";
+            btn.disabled = true;
+
+            compressImage(input.files[0], (base64) => {
+                photoGallery.push({ img: base64, caption: "" });
+                renderPhotos();
+                autoSave();
+                input.value = '';
+                btn.innerHTML = "+ Adicionar Foto com Legenda";
+                btn.disabled = false;
+            });
+        }
+
+        function removePhoto(idx) {
+            if(confirm("Remover foto?")) { photoGallery.splice(idx, 1); renderPhotos(); autoSave(); }
+        }
+
+        function updateCaption(idx, txt) {
+            photoGallery[idx].caption = txt;
+            autoSave();
+        }
+
+        function renderPhotos() {
+            const container = document.getElementById('photoContainer');
+            document.getElementById('photoCounter').innerText = `${photoGallery.length} fotos`;
+            container.innerHTML = '';
+
+            photoGallery.forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = "bg-white p-2 border rounded shadow-sm relative";
+                div.innerHTML = `
+                    <div class="h-32 bg-gray-100 rounded overflow-hidden relative">
+                        <img src="${item.img}" class="w-full h-full object-cover">
+                        <button onclick="removePhoto(${idx})" class="absolute top-1 right-1 bg-red-600 text-white w-6 h-6 rounded-full text-xs shadow hover:bg-red-700">X</button>
+                    </div>
+                    <input type="text" value="${item.caption}" oninput="updateCaption(${idx}, this.value)" 
+                        class="w-full mt-2 text-xs p-1 border-b border-gray-300 focus:border-safetyRed outline-none" 
+                        placeholder="Legenda da foto...">
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function compressImage(file, callback) {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = e => {
+                const img = new Image();
+                img.src = e.target.result;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const maxW = 800;
+                    let w = img.width, h = img.height;
+                    if(w > maxW) { h = (h * maxW) / w; w = maxW; }
+                    canvas.width = w; canvas.height = h;
+                    ctx.drawImage(img, 0, 0, w, h);
+                    callback(canvas.toDataURL('image/jpeg', 0.85));
+                }
+            }
+        }
+
+        // --- DATA ---
+        function getFormData() {
+            return {
+                unitName: document.getElementById('unitNameInput').value,
+                accessType: document.getElementById('accessType').value,
+                employeeCount: document.getElementById('employeeCount').value,
+                priceTable: document.getElementById('priceTable').value,
+                observations: document.getElementById('observations').value,
+                photos: photoGallery,
+                date: new Date().toISOString()
+            };
+        }
+
+        function restoreData(data) {
+            document.getElementById('unitNameInput').value = data.unitName || '';
+            document.getElementById('accessType').value = data.accessType || '';
+            document.getElementById('employeeCount').value = data.employeeCount || '';
+            document.getElementById('priceTable').value = data.priceTable || '';
+            document.getElementById('observations').value = data.observations || '';
+            photoGallery = data.photos || [];
+            renderPhotos();
+        }
+
+        function autoSave() {
+            try { localStorage.setItem('safety_v8_data', JSON.stringify(getFormData())); } catch(e){}
+        }
+
+        function notify(msg, color) {
+            const n = document.getElementById('notification');
+            n.innerText = msg;
+            n.className = `fixed top-20 left-1/2 transform -translate-x-1/2 px-6 py-2 rounded shadow-lg text-white text-sm font-bold bg-${color}-600 z-50`;
+            n.classList.remove('hidden');
+            setTimeout(() => n.classList.add('hidden'), 2000);
+        }
+
+        function exportData() {
+            const data = getFormData();
+            const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `Backup_${data.unitName || 'Safety'}.json`;
+            a.click();
+        }
+
+        function importData(input) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    restoreData(JSON.parse(e.target.result));
+                    autoSave();
+                    notify("Importado com sucesso", "green");
+                } catch(e) { notify("Erro no arquivo", "red"); }
+            };
+            if(input.files[0]) reader.readAsText(input.files[0]);
+        }
+
+        // --- GERAÇÃO PDF CORRIGIDA ---
+        function generatePDF() {
+            const unitName = document.getElementById('unitNameInput').value || "SEM NOME";
+            const btn = document.getElementById('btnPdf');
+            const spinner = document.getElementById('pdfSpinner');
+            
+            btn.disabled = true;
+            spinner.classList.remove('hidden');
+            btn.querySelector('span').innerText = "GERANDO...";
+
+            // 1. Popular Dados
+            document.getElementById('pdfDate').innerText = new Date().toLocaleDateString('pt-BR');
+            document.getElementById('pdfUnitName').innerText = unitName;
+            
+            const fields = ['accessType', 'employeeCount', 'priceTable', 'observations'];
+            const targets = ['pdfAccess', 'pdfEmployees', 'pdfPrice', 'pdfObs'];
+            
+            fields.forEach((id, i) => {
+                const val = document.getElementById(id).value;
+                document.getElementById(targets[i]).innerText = val || "Sem informações registradas.";
+            });
+
+            // Footer Timestamp
+            const now = new Date();
+            document.getElementById('pdfFooterTime').innerText = `Data: ${now.toLocaleDateString('pt-BR')}  Hora: ${now.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}`;
+
+            // 2. Popular Fotos (Grid Flexível)
+            const pdfPhotos = document.getElementById('pdfPhotos');
+            pdfPhotos.innerHTML = '';
+            
+            if(photoGallery.length > 0) {
+                photoGallery.forEach((item, i) => {
+                    const wrap = document.createElement('div');
+                    wrap.className = "pdf-photo-card keep-together";
+                    
+                    const img = document.createElement('img');
+                    img.className = "pdf-photo-img";
+                    img.src = item.img;
+                    
+                    const caption = document.createElement('div');
+                    caption.className = "pdf-photo-caption";
+                    caption.innerText = item.caption || `Foto ${i+1}`;
+
+                    wrap.appendChild(img);
+                    wrap.appendChild(caption);
+                    pdfPhotos.appendChild(wrap);
+                });
+            } else {
+                pdfPhotos.innerHTML = '<p style="font-size:10px; color:#888; width:100%; text-align:center; padding:10px;">Nenhum registro fotográfico.</p>';
+            }
+
+            // 3. Configuração CRÍTICA do html2pdf
+            setTimeout(() => {
+                const element = document.getElementById('pdf-template');
+                const opt = {
+                    // MARGEM ZERO para evitar que o navegador crie páginas fantasmas.
+                    // O espaçamento visual é feito pelo padding do #pdf-template no CSS.
+                    margin:       [0, 0, 0, 0], 
+                    filename:     `Relatorio_${unitName.replace(/\s+/g, '_')}.pdf`,
+                    image:        { type: 'jpeg', quality: 0.95 },
+                    html2canvas:  { scale: 2, useCORS: true, scrollY: 0 },
+                    jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
+                };
+
+                html2pdf().set(opt).from(element).save().then(() => {
+                    btn.disabled = false;
+                    spinner.classList.add('hidden');
+                    btn.querySelector('span').innerText = "BAIXAR PDF";
+                });
+            }, 800);
+        }
+    </script>
+</body>
+</html>
